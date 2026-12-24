@@ -57,8 +57,13 @@
   .card.mine { outline: 2px solid var(--mine); }
   .card.flash { animation: flash 1s ease; }
   @keyframes flash { 0% { transform: scale(1.02); } 100% { transform: none; } }
-  .photo { aspect-ratio: 4 / 3; background: #efe8e0 center/cover no-repeat;
+  .photo { position: relative; aspect-ratio: 4 / 3; background: #efe8e0 center/cover no-repeat;
     display: grid; place-items: center; font-size: 48px; }
+  .price { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,.95); color: #1d5fa8;
+    font-weight: 700; font-size: 15px; padding: 4px 10px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .more { font-size: 13px; color: #1d5fa8; text-decoration: none; }
+  .more:hover { text-decoration: underline; }
+  .wallet { background: #e8f1fb; color: #1d5fa8; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
   .body { padding: 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .body h3 { margin: 0; font-size: 17px; }
   .body p { margin: 0; color: var(--muted); font-size: 14px; white-space: pre-line; }
@@ -121,7 +126,7 @@
 <section id="app" class="hidden">
   <div class="wrap">
     <header>
-      <h1 id="hello">Привет!<small>Нажмите «Забронировать», и подарок станет вашим</small></h1>
+      <h1 id="hello">Привет!<small>У каждого гостя есть снежинки ❄. Выбирайте один дорогой подарок или несколько недорогих</small></h1>
       <span class="live" id="live"><i></i><span>подключаюсь…</span></span>
       <button class="ghost hidden" id="adminBtn">Режим хозяина</button>
       <button class="ghost" id="logout">Выйти</button>
@@ -131,8 +136,8 @@
       <h2>Режим хозяина</h2>
       <div class="panel-row">
         <button class="primary" style="width:auto" id="addGift">+ Добавить подарок</button>
-        <label>Сколько подарков можно одному гостю:
-          <input type="number" min="0" id="limitInput"> <small>(0 = сколько угодно)</small></label>
+        <label>Снежинок у каждого гостя:
+          <input type="number" min="0" id="limitInput"> <small>(0 = без ограничений)</small></label>
         <button class="ghost" id="saveLimit">Сохранить</button>
       </div>
       <div class="summary" id="summary"></div>
@@ -141,6 +146,7 @@
     <div class="tabs" id="tabs">
       <button class="tab active" data-f="all">Все</button>
       <button class="tab" data-f="free">Свободные</button>
+      <button class="tab" data-f="afford">По карману</button>
       <button class="tab" data-f="mine">Мои</button>
       <span class="quota" id="quota"></span>
     </div>
@@ -158,6 +164,8 @@
       <input type="file" accept="image/*" id="gPhoto" class="hidden"></label>
     <label class="field"><span>Название</span><input id="gTitle" required></label>
     <label class="field"><span>Описание (необязательно)</span><textarea id="gDesc" rows="3"></textarea></label>
+    <label class="field"><span>Цена в снежинках ❄</span><input id="gPrice" type="number" min="0" value="1"></label>
+    <label class="field"><span>Ссылка на товар (Wildberries / Ozon)</span><input id="gUrl" type="url" placeholder="https://"></label>
     <label class="field"><span>Порядок в списке (меньше — выше)</span><input id="gSort" type="number" value="0"></label>
     <label class="field"><span>Кто забронировал</span><select id="gOwner"></select></label>
     <div class="row2">
@@ -242,7 +250,7 @@ async function enter(user) {
 async function loadAll() {
   const [g, s] = await Promise.all([
     sb.from("gifts").select("*").order("sort").order("id"),
-    sb.from("settings").select("*").eq("key", "limit_per_guest").maybeSingle(),
+    sb.from("settings").select("*").eq("key", "budget").maybeSingle(),
   ]);
   if (g.error) { toast("Не получилось загрузить подарки"); return; }
   gifts = g.data;
@@ -259,7 +267,7 @@ function subscribe() {
   channel = sb.channel("gifts-live")
     .on("postgres_changes", { event: "*", schema: "public", table: "gifts" }, onGiftChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
-      if (p.new && p.new.key === "limit_per_guest") { limit = p.new.value; render(); }
+      if (p.new && p.new.key === "budget") { limit = p.new.value; render(); }
     })
     .subscribe((status) => {
       const on = status === "SUBSCRIBED";
@@ -290,15 +298,17 @@ setInterval(() => { if (me && !document.hidden) loadAll(); }, 60000);
 
 /* ---------- отрисовка ---------- */
 function render() {
-  const mine = gifts.filter((g) => g.booked_by === me.id).length;
+  const spent = gifts.filter((g) => g.booked_by === me.id).reduce((s, g) => s + (g.price || 0), 0);
+  const left = limit > 0 ? limit - spent : Infinity;
   const free = gifts.filter((g) => !g.booked_by).length;
-  $("quota").textContent = limit > 0
-    ? `Ваши: ${mine} из ${limit} · свободно ${free}`
-    : `Ваши: ${mine} · свободно ${free}`;
-  const limitReached = limit > 0 && mine >= limit;
+  $("quota").innerHTML = limit > 0
+    ? `<span class="wallet">У вас ❄ ${left} из ${limit}</span>`
+    : `свободно ${free}`;
 
   const list = gifts.filter((g) =>
-    filter === "free" ? !g.booked_by : filter === "mine" ? g.booked_by === me.id : true);
+    filter === "free" ? !g.booked_by
+    : filter === "afford" ? !g.booked_by && (g.price || 0) <= left
+    : filter === "mine" ? g.booked_by === me.id : true);
 
   $("grid").innerHTML = list.map((g) => {
     const isMine = g.booked_by === me.id;
@@ -313,13 +323,17 @@ function render() {
       btn = `<button class="off" disabled>Уже занят</button>`;
     } else {
       status = `<span class="status free">● Свободен</span>`;
-      btn = limitReached
-        ? `<button class="off" disabled>Лимит: ${limit}</button>`
+      btn = (g.price || 0) > left
+        ? `<button class="off" disabled>Не хватает ❄</button>`
         : `<button class="book" data-act="book" data-id="${g.id}">Забронировать</button>`;
     }
+    const tag = limit > 0 ? `<span class="price">❄ ${g.price || 0}</span>` : "";
     const photo = g.photo_url
-      ? `<div class="photo" style="background-image:url('${esc(g.photo_url)}')"></div>`
-      : `<div class="photo">🎁</div>`;
+      ? `<div class="photo" style="background-image:url('${esc(g.photo_url)}')">${tag}</div>`
+      : `<div class="photo">🎁${tag}</div>`;
+    const shop = /ozon/i.test(g.url || "") ? "Ozon" : /wildberries|wb\.ru/i.test(g.url || "") ? "Wildberries" : "сайте";
+    const more = /^https?:\/\//.test(g.url || "")
+      ? `<a class="more" href="${esc(g.url)}" target="_blank" rel="noopener">Отзывы и подробности на ${shop} ↗</a>` : "";
     const adm = adminMode ? `<div class="adm">
         <button data-act="edit" data-id="${g.id}">Изменить</button>
         ${g.booked_by ? `<button data-act="free" data-id="${g.id}">Освободить</button>` : ""}
@@ -329,6 +343,7 @@ function render() {
       <div class="body">
         <h3>${esc(g.title)}</h3>
         ${g.description ? `<p>${esc(g.description)}</p>` : ""}
+        ${more}
         ${status}
         <div class="actions">${btn}</div>
       </div>${adm}</div>`;
@@ -347,14 +362,18 @@ function render() {
 function renderSummary() {
   if (document.activeElement !== $("limitInput")) $("limitInput").value = limit;
   const by = {};
-  gifts.filter((g) => g.booked_by).forEach((g) => (by[g.booked_by] ||= []).push(g.title));
+  const coins = {};
+  gifts.filter((g) => g.booked_by).forEach((g) => {
+    (by[g.booked_by] ||= []).push(g.title);
+    coins[g.booked_by] = (coins[g.booked_by] || 0) + (g.price || 0);
+  });
   const free = gifts.filter((g) => !g.booked_by);
   const people = Object.keys(names)
-    .map((id) => ({ name: names[id], list: by[id] || [] }))
+    .map((id) => ({ name: names[id], list: by[id] || [], coins: coins[id] || 0 }))
     .sort((a, b) => b.list.length - a.list.length || a.name.localeCompare(b.name));
   $("summary").innerHTML =
     `<div><b>Свободно: ${free.length} из ${gifts.length}</b><span>${esc(free.map((g) => g.title).join(", ")) || "—"}</span></div>` +
-    people.map((p) => `<div><b>${esc(p.name)} (${p.list.length})</b><span>${esc(p.list.join(", ")) || "пока ничего"}</span></div>`).join("");
+    people.map((p) => `<div><b>${esc(p.name)} (${p.list.length}${limit > 0 ? ` · ❄ ${p.coins} из ${limit}` : ""})</b><span>${esc(p.list.join(", ")) || "пока ничего"}</span></div>`).join("");
 }
 
 $("tabs").addEventListener("click", (e) => {
@@ -383,8 +402,10 @@ $("grid").addEventListener("click", async (e) => {
     } else if (data === "taken") {
       toast("Опоздали: этот подарок только что забрали");
       await loadAll(); return;
+    } else if (data === "no_coins") {
+      toast("Не хватает снежинок на этот подарок");
     } else if (data === "limit") {
-      toast(`Можно забронировать не больше ${limit}`);
+      toast("Больше подарков взять нельзя");
     } else {
       toast("Не получилось, обновляю список");
       await loadAll(); return;
@@ -414,9 +435,9 @@ $("adminBtn").onclick = () => {
 
 $("saveLimit").onclick = async () => {
   const v = Math.max(0, parseInt($("limitInput").value || "0", 10));
-  const { error } = await sb.from("settings").update({ value: v }).eq("key", "limit_per_guest");
+  const { error } = await sb.from("settings").update({ value: v }).eq("key", "budget");
   if (error) toast("Ошибка: " + error.message);
-  else { limit = v; toast(v ? `Лимит: ${v} на гостя` : "Лимит снят"); render(); }
+  else { limit = v; toast(v ? `У каждого гостя ❄ ${v}` : "Снежинки отключены"); render(); }
 };
 
 $("addGift").onclick = () => openDialog(null);
@@ -427,6 +448,8 @@ function openDialog(g) {
   $("dlgTitle").textContent = g ? "Изменить подарок" : "Новый подарок";
   $("gTitle").value = g?.title || "";
   $("gDesc").value = g?.description || "";
+  $("gPrice").value = g?.price ?? 1;
+  $("gUrl").value = g?.url || "";
   $("gSort").value = g?.sort ?? (gifts.length ? Math.max(...gifts.map((x) => x.sort)) + 1 : 0);
   $("gOwner").innerHTML = `<option value="">— никто, свободен —</option>` +
     Object.entries(names).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("");
@@ -480,6 +503,8 @@ $("giftForm").addEventListener("submit", async (e) => {
     const row = {
       title: $("gTitle").value.trim(),
       description: $("gDesc").value.trim() || null,
+      price: Math.max(0, parseInt($("gPrice").value || "0", 10)),
+      url: $("gUrl").value.trim() || null,
       sort: parseInt($("gSort").value || "0", 10),
       photo_url,
       booked_by: owner,
