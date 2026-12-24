@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Подарки</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+<style>
+  :root {
+    --bg: #f7f3ee; --card: #fff; --ink: #2a2420; --muted: #8a7f76; --line: #e8e0d7;
+    --accent: #c0392b; --accent-ink: #fff; --free: #2e7d4f; --mine: #b7791f; --taken: #b5aca3;
+    --radius: 16px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: default; }
+  .hidden { display: none !important; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px 16px 80px; }
+
+  /* вход */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  #login form { background: var(--card); width: 100%; max-width: 360px; padding: 32px 24px;
+    border-radius: 24px; box-shadow: var(--shadow); text-align: center; }
+  #login .big { font-size: 56px; line-height: 1; }
+  #login h1 { margin: 12px 0 4px; font-size: 24px; }
+  #login p { margin: 0 0 20px; color: var(--muted); }
+  .field { display: block; text-align: left; margin-bottom: 12px; }
+  .field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field textarea, .field select { width: 100%; padding: 12px 14px; border: 1px solid var(--line);
+    border-radius: 12px; background: #fff; outline: none; }
+  .field input:focus, .field textarea:focus { border-color: var(--accent); }
+  .primary { background: var(--accent); color: var(--accent-ink); width: 100%; }
+  .err { color: var(--accent); font-size: 14px; min-height: 20px; margin-top: 10px; }
+
+  /* шапка */
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  header h1 { margin: 0; font-size: 22px; flex: 1; min-width: 180px; }
+  header h1 small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .ghost { background: transparent; border: 1px solid var(--line); padding: 8px 14px; font-weight: 500; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--taken); }
+  .live.on i { background: var(--free); box-shadow: 0 0 0 3px rgba(46,125,79,.15); }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  .tab { background: var(--card); border: 1px solid var(--line); padding: 8px 14px; font-weight: 500; }
+  .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .quota { margin-left: auto; font-size: 14px; color: var(--muted); }
+
+  /* карточки */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+    overflow: hidden; display: flex; flex-direction: column; transition: opacity .2s, transform .2s; }
+  .card.taken { opacity: .6; }
+  .card.mine { outline: 2px solid var(--mine); }
+  .card.flash { animation: flash 1s ease; }
+  @keyframes flash { 0% { transform: scale(1.02); } 100% { transform: none; } }
+  .photo { aspect-ratio: 4 / 3; background: #efe8e0 center/cover no-repeat;
+    display: grid; place-items: center; font-size: 48px; }
+  .body { padding: 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .body h3 { margin: 0; font-size: 17px; }
+  .body p { margin: 0; color: var(--muted); font-size: 14px; white-space: pre-line; }
+  .status { font-size: 13px; font-weight: 600; }
+  .status.free { color: var(--free); } .status.mine { color: var(--mine); } .status.taken { color: var(--muted); }
+  .actions { margin-top: auto; padding-top: 8px; display: flex; gap: 8px; }
+  .actions button { flex: 1; }
+  .book { background: var(--free); color: #fff; }
+  .unbook { background: #fff4e0; color: var(--mine); }
+  .off { background: #f1ece6; color: var(--muted); }
+  .adm { display: flex; gap: 6px; padding: 0 14px 14px; }
+  .adm button { flex: 1; padding: 8px; font-size: 13px; font-weight: 500; background: #f1ece6; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 0; }
+
+  /* панель хозяина */
+  .panel { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 16px; margin-bottom: 16px; }
+  .panel h2 { margin: 0 0 12px; font-size: 18px; }
+  .panel-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .panel-row input[type=number] { width: 80px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+  .summary { columns: 2 260px; column-gap: 24px; margin-top: 12px; font-size: 14px; }
+  .summary div { break-inside: avoid; margin-bottom: 10px; }
+  .summary b { display: block; }
+  .summary span { color: var(--muted); }
+
+  /* окно редактирования */
+  dialog { border: 0; border-radius: 20px; padding: 0; width: min(480px, 94vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(30,20,10,.45); }
+  dialog form { padding: 20px; }
+  dialog h2 { margin: 0 0 16px; font-size: 20px; }
+  .preview { width: 100%; aspect-ratio: 4/3; border-radius: 12px; background: #efe8e0 center/cover no-repeat;
+    margin-bottom: 12px; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+  .row2 { display: flex; gap: 8px; margin-top: 8px; }
+  .row2 button { flex: 1; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 15px;
+    opacity: 0; pointer-events: none; transition: .25s; max-width: 92vw; text-align: center; z-index: 10; }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+
+<!-- ВХОД -->
+<section id="login" class="hidden">
+  <form id="loginForm" autocomplete="on">
+    <div class="big">🎁</div>
+    <h1>Подарки</h1>
+    <p>Войдите, чтобы выбрать подарок</p>
+    <label class="field"><span>Логин</span>
+      <input id="lLogin" name="username" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field"><span>Пароль</span>
+      <input id="lPass" name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary" id="lBtn">Войти</button>
+    <div class="err" id="lErr"></div>
+  </form>
+</section>
+
+<!-- ОСНОВНОЙ ЭКРАН -->
+<section id="app" class="hidden">
+  <div class="wrap">
+    <header>
+      <h1 id="hello">Привет!<small>Нажмите «Забронировать», и подарок станет вашим</small></h1>
+      <span class="live" id="live"><i></i><span>подключаюсь…</span></span>
+      <button class="ghost hidden" id="adminBtn">Режим хозяина</button>
+      <button class="ghost" id="logout">Выйти</button>
+    </header>
+
+    <div id="adminPanel" class="panel hidden">
+      <h2>Режим хозяина</h2>
+      <div class="panel-row">
+        <button class="primary" style="width:auto" id="addGift">+ Добавить подарок</button>
+        <label>Сколько подарков можно одному гостю:
+          <input type="number" min="0" id="limitInput"> <small>(0 = сколько угодно)</small></label>
+        <button class="ghost" id="saveLimit">Сохранить</button>
+      </div>
+      <div class="summary" id="summary"></div>
+    </div>
+
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-f="all">Все</button>
+      <button class="tab" data-f="free">Свободные</button>
+      <button class="tab" data-f="mine">Мои</button>
+      <span class="quota" id="quota"></span>
+    </div>
+
+    <div class="grid" id="grid"></div>
+    <div class="empty hidden" id="empty"></div>
+  </div>
+</section>
+
+<!-- РЕДАКТИРОВАНИЕ ПОДАРКА -->
+<dialog id="dlg">
+  <form method="dialog" id="giftForm">
+    <h2 id="dlgTitle">Подарок</h2>
+    <label><div class="preview" id="preview">Нажмите, чтобы добавить фото</div>
+      <input type="file" accept="image/*" id="gPhoto" class="hidden"></label>
+    <label class="field"><span>Название</span><input id="gTitle" required></label>
+    <label class="field"><span>Описание (необязательно)</span><textarea id="gDesc" rows="3"></textarea></label>
+    <label class="field"><span>Порядок в списке (меньше — выше)</span><input id="gSort" type="number" value="0"></label>
+    <label class="field"><span>Кто забронировал</span><select id="gOwner"></select></label>
+    <div class="row2">
+      <button type="button" class="ghost" id="gCancel">Отмена</button>
+      <button type="submit" class="primary" id="gSave">Сохранить</button>
+    </div>
+    <div class="err" id="gErr"></div>
+  </form>
+</dialog>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const DOMAIN = "gost.example.com"; // должен совпадать с DOMAIN в sozdat_gostey.py
+const sb = supabase.createClient(window.PODARKI.url, window.PODARKI.key);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let me = null;          // профиль текущего гостя
+let gifts = [];         // все подарки
+let names = {};         // id -> имя (только у хозяина)
+let limit = 0;
+let filter = "all";
+let adminMode = false;
+let channel = null;
+let editing = null;     // подарок в окне редактирования
+let newPhoto = null;    // выбранный файл
+
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+function show(screen) {
+  $("login").classList.toggle("hidden", screen !== "login");
+  $("app").classList.toggle("hidden", screen !== "app");
+}
+
+/* ---------- вход и выход ---------- */
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const raw = $("lLogin").value.trim().toLowerCase();
+  const email = raw.includes("@") ? raw : `${raw}@${DOMAIN}`;
+  $("lBtn").disabled = true; $("lErr").textContent = "";
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: $("lPass").value });
+  $("lBtn").disabled = false;
+  if (error) { $("lErr").textContent = "Неверный логин или пароль"; return; }
+  enter(data.user);
+});
+
+$("logout").onclick = async () => {
+  if (channel) sb.removeChannel(channel);
+  await sb.auth.signOut();
+  me = null; gifts = [];
+  show("login");
+};
+
+async function enter(user) {
+  const { data: prof } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  if (!prof) {
+    await sb.auth.signOut();
+    show("login");
+    $("lErr").textContent = "Вас нет в списке гостей. Напишите хозяину.";
+    return;
+  }
+  me = prof;
+  $("hello").firstChild.textContent = `Привет, ${prof.name}!`;
+  $("adminBtn").classList.toggle("hidden", !prof.is_admin);
+  show("app");
+  await loadAll();
+  subscribe();
+}
+
+/* ---------- данные ---------- */
+async function loadAll() {
+  const [g, s] = await Promise.all([
+    sb.from("gifts").select("*").order("sort").order("id"),
+    sb.from("settings").select("*").eq("key", "limit_per_guest").maybeSingle(),
+  ]);
+  if (g.error) { toast("Не получилось загрузить подарки"); return; }
+  gifts = g.data;
+  limit = s.data ? s.data.value : 0;
+  if (me.is_admin) {
+    const p = await sb.from("profiles").select("id,name").order("name");
+    names = Object.fromEntries((p.data || []).map((x) => [x.id, x.name]));
+  }
+  render();
+}
+
+function subscribe() {
+  if (channel) sb.removeChannel(channel);
+  channel = sb.channel("gifts-live")
+    .on("postgres_changes", { event: "*", schema: "public", table: "gifts" }, onGiftChange)
+    .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, (p) => {
+      if (p.new && p.new.key === "limit_per_guest") { limit = p.new.value; render(); }
+    })
+    .subscribe((status) => {
+      const on = status === "SUBSCRIBED";
+      $("live").classList.toggle("on", on);
+      $("live").lastElementChild.textContent = on ? "обновляется вживую" : "переподключаюсь…";
+      if (on) loadAll(); // догоняем всё, что могли пропустить
+    });
+}
+
+function onGiftChange(p) {
+  if (p.eventType === "DELETE") {
+    gifts = gifts.filter((x) => x.id !== p.old.id);
+  } else {
+    const g = p.new;
+    const i = gifts.findIndex((x) => x.id === g.id);
+    const before = i >= 0 ? gifts[i] : null;
+    if (i >= 0) gifts[i] = g; else gifts.push(g);
+    gifts.sort((a, b) => a.sort - b.sort || a.id - b.id);
+    if (before && !before.booked_by && g.booked_by && g.booked_by !== me.id) flashId = g.id;
+  }
+  render();
+}
+let flashId = null;
+
+// на телефоне вкладка могла «уснуть» — при возвращении перечитываем
+document.addEventListener("visibilitychange", () => { if (!document.hidden && me) loadAll(); });
+setInterval(() => { if (me && !document.hidden) loadAll(); }, 60000);
+
+/* ---------- отрисовка ---------- */
+function render() {
+  const mine = gifts.filter((g) => g.booked_by === me.id).length;
+  const free = gifts.filter((g) => !g.booked_by).length;
+  $("quota").textContent = limit > 0
+    ? `Ваши: ${mine} из ${limit} · свободно ${free}`
+    : `Ваши: ${mine} · свободно ${free}`;
+  const limitReached = limit > 0 && mine >= limit;
+
+  const list = gifts.filter((g) =>
+    filter === "free" ? !g.booked_by : filter === "mine" ? g.booked_by === me.id : true);
+
+  $("grid").innerHTML = list.map((g) => {
+    const isMine = g.booked_by === me.id;
+    const taken = g.booked_by && !isMine;
+    const who = taken && me.is_admin ? (names[g.booked_by] || "гость") : "";
+    let status, btn;
+    if (isMine) {
+      status = `<span class="status mine">★ Вы забронировали</span>`;
+      btn = `<button class="unbook" data-act="unbook" data-id="${g.id}">Снять бронь</button>`;
+    } else if (taken) {
+      status = `<span class="status taken">Забронирован${who ? ": " + esc(who) : ""}</span>`;
+      btn = `<button class="off" disabled>Уже занят</button>`;
+    } else {
+      status = `<span class="status free">● Свободен</span>`;
+      btn = limitReached
+        ? `<button class="off" disabled>Лимит: ${limit}</button>`
+        : `<button class="book" data-act="book" data-id="${g.id}">Забронировать</button>`;
+    }
+    const photo = g.photo_url
+      ? `<div class="photo" style="background-image:url('${esc(g.photo_url)}')"></div>`
+      : `<div class="photo">🎁</div>`;
+    const adm = adminMode ? `<div class="adm">
+        <button data-act="edit" data-id="${g.id}">Изменить</button>
+        ${g.booked_by ? `<button data-act="free" data-id="${g.id}">Освободить</button>` : ""}
+        <button data-act="del" data-id="${g.id}">Удалить</button></div>` : "";
+    return `<div class="card ${isMine ? "mine" : ""} ${taken ? "taken" : ""} ${flashId === g.id ? "flash" : ""}">
+      ${photo}
+      <div class="body">
+        <h3>${esc(g.title)}</h3>
+        ${g.description ? `<p>${esc(g.description)}</p>` : ""}
+        ${status}
+        <div class="actions">${btn}</div>
+      </div>${adm}</div>`;
+  }).join("");
+  flashId = null;
+
+  const empty = $("empty");
+  empty.classList.toggle("hidden", list.length > 0);
+  empty.textContent = gifts.length === 0 ? "Подарков пока нет"
+    : filter === "mine" ? "Вы пока ничего не забронировали"
+    : filter === "free" ? "Все подарки уже разобрали" : "";
+
+  if (adminMode) renderSummary();
+}
+
+function renderSummary() {
+  if (document.activeElement !== $("limitInput")) $("limitInput").value = limit;
+  const by = {};
+  gifts.filter((g) => g.booked_by).forEach((g) => (by[g.booked_by] ||= []).push(g.title));
+  const free = gifts.filter((g) => !g.booked_by);
+  const people = Object.keys(names)
+    .map((id) => ({ name: names[id], list: by[id] || [] }))
+    .sort((a, b) => b.list.length - a.list.length || a.name.localeCompare(b.name));
+  $("summary").innerHTML =
+    `<div><b>Свободно: ${free.length} из ${gifts.length}</b><span>${esc(free.map((g) => g.title).join(", ")) || "—"}</span></div>` +
+    people.map((p) => `<div><b>${esc(p.name)} (${p.list.length})</b><span>${esc(p.list.join(", ")) || "пока ничего"}</span></div>`).join("");
+}
+
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest(".tab");
+  if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === b));
+  render();
+});
+
+/* ---------- бронирование ---------- */
+$("grid").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const id = Number(b.dataset.id);
+  const g = gifts.find((x) => x.id === id);
+  const act = b.dataset.act;
+
+  if (act === "book" || act === "unbook") {
+    b.disabled = true; b.textContent = "…";
+    const { data, error } = await sb.rpc(act === "book" ? "book_gift" : "unbook_gift", { p_gift: id });
+    if (error) { toast("Нет связи, попробуйте ещё раз"); render(); return; }
+    if (data === "ok") {
+      g.booked_by = act === "book" ? me.id : null;
+      toast(act === "book" ? `«${g.title}» теперь ваш 🎉` : "Бронь снята");
+    } else if (data === "taken") {
+      toast("Опоздали: этот подарок только что забрали");
+      await loadAll(); return;
+    } else if (data === "limit") {
+      toast(`Можно забронировать не больше ${limit}`);
+    } else {
+      toast("Не получилось, обновляю список");
+      await loadAll(); return;
+    }
+    render();
+  }
+  if (act === "edit") openDialog(g);
+  if (act === "free") {
+    if (!confirm(`Освободить «${g.title}»?`)) return;
+    const { error } = await sb.from("gifts").update({ booked_by: null, booked_at: null }).eq("id", id);
+    if (error) toast("Ошибка: " + error.message);
+  }
+  if (act === "del") {
+    if (!confirm(`Удалить «${g.title}» совсем?`)) return;
+    const { error } = await sb.from("gifts").delete().eq("id", id);
+    if (error) toast("Ошибка: " + error.message);
+  }
+});
+
+/* ---------- режим хозяина ---------- */
+$("adminBtn").onclick = () => {
+  adminMode = !adminMode;
+  $("adminBtn").textContent = adminMode ? "Выйти из режима хозяина" : "Режим хозяина";
+  $("adminPanel").classList.toggle("hidden", !adminMode);
+  render();
+};
+
+$("saveLimit").onclick = async () => {
+  const v = Math.max(0, parseInt($("limitInput").value || "0", 10));
+  const { error } = await sb.from("settings").update({ value: v }).eq("key", "limit_per_guest");
+  if (error) toast("Ошибка: " + error.message);
+  else { limit = v; toast(v ? `Лимит: ${v} на гостя` : "Лимит снят"); render(); }
+};
+
+$("addGift").onclick = () => openDialog(null);
+$("gCancel").onclick = () => $("dlg").close();
+
+function openDialog(g) {
+  editing = g; newPhoto = null;
+  $("dlgTitle").textContent = g ? "Изменить подарок" : "Новый подарок";
+  $("gTitle").value = g?.title || "";
+  $("gDesc").value = g?.description || "";
+  $("gSort").value = g?.sort ?? (gifts.length ? Math.max(...gifts.map((x) => x.sort)) + 1 : 0);
+  $("gOwner").innerHTML = `<option value="">— никто, свободен —</option>` +
+    Object.entries(names).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("");
+  $("gOwner").value = g?.booked_by || "";
+  setPreview(g?.photo_url);
+  $("gErr").textContent = "";
+  $("gPhoto").value = "";
+  $("dlg").showModal();
+}
+
+function setPreview(url) {
+  const p = $("preview");
+  p.style.backgroundImage = url ? `url('${url}')` : "";
+  p.textContent = url ? "" : "Нажмите, чтобы добавить фото";
+}
+
+$("gPhoto").onchange = (e) => {
+  newPhoto = e.target.files[0] || null;
+  if (newPhoto) setPreview(URL.createObjectURL(newPhoto));
+};
+
+// уменьшаем фото с телефона до ~1200px, чтобы сайт открывался быстро
+function shrink(file, max = 1200) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => resolve(b || file), "image/jpeg", 0.85);
+    };
+    img.onerror = () => resolve(file);
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+$("giftForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("gSave").disabled = true; $("gErr").textContent = "";
+  try {
+    let photo_url = editing?.photo_url || null;
+    if (newPhoto) {
+      const blob = await shrink(newPhoto);
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const up = await sb.storage.from("gifts").upload(path, blob, { contentType: "image/jpeg" });
+      if (up.error) throw up.error;
+      photo_url = sb.storage.from("gifts").getPublicUrl(path).data.publicUrl;
+    }
+    const owner = $("gOwner").value || null;
+    const row = {
+      title: $("gTitle").value.trim(),
+      description: $("gDesc").value.trim() || null,
+      sort: parseInt($("gSort").value || "0", 10),
+      photo_url,
+      booked_by: owner,
+      booked_at: owner ? (editing?.booked_by === owner ? editing.booked_at : new Date().toISOString()) : null,
+    };
+    const res = editing
+      ? await sb.from("gifts").update(row).eq("id", editing.id)
+      : await sb.from("gifts").insert(row);
+    if (res.error) throw res.error;
+    $("dlg").close();
+    toast(editing ? "Сохранено" : "Подарок добавлен");
+    loadAll();
+  } catch (err) {
+    $("gErr").textContent = "Ошибка: " + (err.message || err);
+  } finally {
+    $("gSave").disabled = false;
+  }
+});
+
+/* ---------- старт ---------- */
+(async () => {
+  if (window.PODARKI.url.includes("ВАШ-ПРОЕКТ")) {
+    show("login");
+    $("lErr").textContent = "Сайт ещё не подключён к базе (config.js)";
+    return;
+  }
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) enter(session.user); else show("login");
+})();
+</script>
+</body>
+</html>
