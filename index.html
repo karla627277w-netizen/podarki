@@ -155,7 +155,24 @@
   #login form { border-top: 8px solid #d62839; position: relative; }
   #login .big { font-size: 64px; }
   #login h1 { font-family: Lobster, Georgia, serif; font-weight: 400; font-size: 34px; color: #c21f30; }
+  #closed { min-height: 100vh; display: grid; place-items: center; padding: 70px 20px 30px; }
+  .cd-card { background: #fff; width: 100%; max-width: 460px; padding: 30px 24px; border-radius: 24px;
+    border-top: 8px solid #d62839; box-shadow: 0 20px 60px rgba(0,0,0,.4); text-align: center; }
+  .cd-card .big { font-size: 60px; line-height: 1; }
+  .cd-card h1 { font-family: Lobster, Georgia, serif; font-weight: 400; font-size: 34px; color: #c21f30; margin: 10px 0 6px; }
+  .cd-card p { margin: 6px 0; color: var(--muted); }
+  #cdHello { color: var(--ink); font-weight: 600; }
+  .cd-date { font-weight: 700; color: #1d5fa8; margin: 4px 0 16px; }
+  .timer { display: flex; justify-content: center; gap: 10px; margin: 8px 0 18px; }
+  .timer div { background: linear-gradient(#e0394a, #b81d2e); color: #fff; border-radius: 14px; padding: 10px 0; width: 84px;
+    box-shadow: 0 6px 16px rgba(194,31,48,.35); }
+  .timer b { display: block; font-size: 34px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .timer span { font-size: 12px; opacity: .85; }
+  .linkbtn { background: none; color: #1d5fa8; font-weight: 600; padding: 6px 10px; }
+  .admin-cd { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25);
+    border-radius: 14px; padding: 10px 14px; margin: 6px 0 4px; text-align: center; font-weight: 600; }
   @media (max-width: 600px) {
+    .timer div { width: 70px; } .timer b { font-size: 28px; }
     .hero { gap: 18px; justify-content: center; text-align: center; }
     .santa { width: 132px; height: 132px; }
     .santa .hat { width: 120px; left: -26px; top: -54px; }
@@ -184,6 +201,25 @@
   </form>
 </section>
 
+<!-- ОБРАТНЫЙ ОТСЧЁТ -->
+<section id="closed" class="hidden">
+  <div class="cd-card">
+    <div class="big">🎅🎁</div>
+    <h1>Подарки от Санты</h1>
+    <p id="cdHello">Подарки откроются</p>
+    <div class="cd-date" id="cdDate"></div>
+    <div class="timer">
+      <div><b id="cdD">0</b><span>дней</span></div>
+      <div><b id="cdH">00</b><span>часов</span></div>
+      <div><b id="cdM">00</b><span>минут</span></div>
+      <div><b id="cdS">00</b><span>секунд</span></div>
+    </div>
+    <p id="cdNote">Логин и пароль пришлёт Санта Юля. Как только время выйдет, страница откроется сама</p>
+    <button class="linkbtn" id="cdLogin">Войти заранее</button>
+    <button class="linkbtn hidden" id="cdLogout">Выйти</button>
+  </div>
+</section>
+
 <!-- ОСНОВНОЙ ЭКРАН -->
 <section id="app" class="hidden">
   <div class="wrap">
@@ -195,6 +231,7 @@
         <p>У каждого гостя есть снежинки ❄. Выбирайте один дорогой подарок или несколько недорогих 🎄</p>
       </div>
     </header>
+    <div class="admin-cd hidden" id="adminCd"></div>
     <div class="toolbar">
       <span class="live" id="live"><i></i><span>подключаюсь…</span></span>
       <button class="ghost hidden" id="adminBtn">Режим хозяина</button>
@@ -278,7 +315,37 @@ function toast(text) {
 function show(screen) {
   $("login").classList.toggle("hidden", screen !== "login");
   $("app").classList.toggle("hidden", screen !== "app");
+  $("closed").classList.toggle("hidden", screen !== "closed");
 }
+
+/* ---------- закрыто до открытия ---------- */
+let openAt = 0;            // мс; до этого момента гости видят только отсчёт
+const isClosed = () => Date.now() < openAt;
+const two = (n) => String(n).padStart(2, "0");
+function tick() {
+  const left = Math.max(0, openAt - Date.now());
+  const sec = Math.floor(left / 1000);
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  $("cdD").textContent = d; $("cdH").textContent = two(h); $("cdM").textContent = two(m); $("cdS").textContent = two(s);
+  $("cdD").parentElement.classList.toggle("hidden", d === 0);
+  if (me?.is_admin) {
+    $("adminCd").classList.toggle("hidden", left === 0);
+    $("adminCd").textContent = `🔒 Гости увидят подарки через ${d ? d + " д " : ""}${two(h)}:${two(m)}:${two(s)} — ${$("cdDate").textContent}`;
+  }
+  if (left === 0 && tick.wasClosed) {
+    tick.wasClosed = false;
+    if (me) enter({ id: me.id }); else show("login");
+  }
+}
+function startCountdown() {
+  $("cdDate").textContent = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Yekaterinburg",
+    day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(openAt))
+    .replace(" в ", " в ") + " по Екатеринбургу";
+  tick.wasClosed = isClosed();
+  tick(); setInterval(tick, 1000);
+}
+$("cdLogin").onclick = () => show("login");
+$("cdLogout").onclick = () => $("logout").click();
 
 /* ---------- вход и выход ---------- */
 $("loginForm").addEventListener("submit", async (e) => {
@@ -296,7 +363,9 @@ $("logout").onclick = async () => {
   if (channel) sb.removeChannel(channel);
   await sb.auth.signOut();
   me = null; gifts = [];
-  show("login");
+  $("cdHello").textContent = "Подарки откроются";
+  $("cdLogin").classList.remove("hidden"); $("cdLogout").classList.add("hidden");
+  show(isClosed() ? "closed" : "login");
 };
 
 async function enter(user) {
@@ -308,6 +377,14 @@ async function enter(user) {
     return;
   }
   me = prof;
+  if (isClosed() && !prof.is_admin) {
+    $("cdHello").textContent = `${prof.name}, вы уже вошли! Подарки появятся здесь`;
+    $("cdNote").textContent = "Можно не закрывать страницу: как только время выйдет, она откроется сама";
+    $("cdLogin").classList.add("hidden"); $("cdLogout").classList.remove("hidden");
+    show("closed");
+    return;
+  }
+  tick();
   $("hello").textContent = `Привет, ${prof.name}! ✨`;
   sb.storage.from("site").createSignedUrl("santa.jpg", 60 * 60 * 12).then(({ data }) => {
     if (data?.signedUrl) { $("santaImg").src = data.signedUrl; $("santa").classList.remove("hidden"); }
@@ -474,6 +551,8 @@ $("grid").addEventListener("click", async (e) => {
     } else if (data === "taken") {
       toast("Опоздали: этот подарок только что забрали");
       await loadAll(); return;
+    } else if (data === "closed") {
+      toast("Сайт ещё не открылся, подождите немного");
     } else if (data === "no_coins") {
       toast("Не хватает снежинок на этот подарок");
     } else if (data === "limit") {
@@ -642,8 +721,11 @@ $("giftForm").addEventListener("submit", async (e) => {
     $("lErr").textContent = "Сайт ещё не подключён к базе (config.js)";
     return;
   }
+  const { data: oa } = await sb.rpc("open_at");
+  openAt = Number(oa || 0) * 1000;
+  startCountdown();
   const { data: { session } } = await sb.auth.getSession();
-  if (session) enter(session.user); else show("login");
+  if (session) enter(session.user); else show(isClosed() ? "closed" : "login");
 })();
 </script>
 </body>
